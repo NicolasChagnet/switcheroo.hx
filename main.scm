@@ -1,5 +1,7 @@
 (require "helix/commands.scm")
+(require (only-in "helix/configuration.scm" get-keybindings keybindings))
 (require "helix/editor.scm")
+(require-builtin helix/core/keymaps as helix.keymaps.)
 (provide switcheroo)
 
 ;; Extensions that come in pairs. The first existing counterpart wins, so the
@@ -66,11 +68,24 @@
     [else (first-existing (cdr paths))]))
 
 ;;@doc
-;; Switches between paired files with the same base name, such as .cpp/.h,
-;; .ml/.mli, or .ts/.d.ts
+;; Switches between paired files with the same base name.
+;; Supports pairs such as .cpp/.h, .ml/.mli, and .ts/.d.ts.
 (define (switcheroo)
   (let ([doc-path (get-doc-path)])
     (when doc-path
       (let ([candidates (candidate-paths doc-path)])
         (unless (null? candidates)
           (open (or (first-existing candidates) (car candidates))))))))
+
+;; Bindings from config.toml are parsed before plugins load, so Helix cannot
+;; attach this command's doc there. Copy it into the loaded keymap instead.
+(define (register-command-doc!)
+  (define doc (#%function-ptr-table-get #%function-ptr-table switcheroo))
+  (when (string? doc)
+    (let ([bindings (get-keybindings)])
+      (helix.keymaps.keymap-update-documentation!
+        bindings
+        (hash "switcheroo" doc))
+      (keybindings bindings))))
+
+(register-command-doc!)
